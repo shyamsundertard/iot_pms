@@ -5,6 +5,7 @@ import { useEffect, useState, useMemo } from "react";
 import LoadingSpinner from "@/app/components/LoadingSpinner";
 import SensorCard from "@/app/components/SensorCard";
 import AlertCard from "@/app/components/AlertCard";
+import ProtectedRoute from "@/components/ProtectedRoute";
 import { isDeviceLive, getLatestDataByDevice } from "@/lib/deviceUtils";
 
 const TempChart = dynamic(() => import("./components/charts/TempChart"), { ssr: false });
@@ -25,32 +26,45 @@ interface Item {
 
 interface Alert {
   message: string;
-  level: "danger" | "warning" | "info";
+  level: "danger" | "warning" | "info" | "hazardous" | "very_unhealthy" | "unhealthy" | "sensitive";
 }
 
 // Generate alerts based on sensor values
 function generateAlerts(deviceId: string, data: Item): Alert[] {
   const alerts: Alert[] = [];
 
-  // PM2.5 thresholds (µg/m³)
-  if (data.pm2_5 > 55) {
-    alerts.push({ message: `Device ${deviceId}: PM2.5 level is dangerously high (${data.pm2_5.toFixed(1)} µg/m³)`, level: "danger" });
-  } else if (data.pm2_5 > 35) {
-    alerts.push({ message: `Device ${deviceId}: PM2.5 level is elevated (${data.pm2_5.toFixed(1)} µg/m³)`, level: "warning" });
+  // PM2.5 thresholds (µg/m³) - AQI Standard
+  if (data.pm2_5 > 300) {
+    alerts.push({ message: `Device ${deviceId}: PM2.5 level is HAZARDOUS (${data.pm2_5.toFixed(1)} µg/m³)`, level: "hazardous" });
+  } else if (data.pm2_5 > 200) {
+    alerts.push({ message: `Device ${deviceId}: PM2.5 level is VERY UNHEALTHY (${data.pm2_5.toFixed(1)} µg/m³)`, level: "very_unhealthy" });
+  } else if (data.pm2_5 > 150) {
+    alerts.push({ message: `Device ${deviceId}: PM2.5 level is UNHEALTHY (${data.pm2_5.toFixed(1)} µg/m³)`, level: "unhealthy" });
+  } else if (data.pm2_5 > 100) {
+    alerts.push({ message: `Device ${deviceId}: PM2.5 level is unhealthy for sensitive groups (${data.pm2_5.toFixed(1)} µg/m³)`, level: "sensitive" });
+  } else if (data.pm2_5 > 50) {
+    alerts.push({ message: `Device ${deviceId}: PM2.5 level is moderate (${data.pm2_5.toFixed(1)} µg/m³)`, level: "warning" });
   }
 
-  // PM10 thresholds (µg/m³)
-  if (data.pm10 > 100) {
-    alerts.push({ message: `Device ${deviceId}: PM10 level is dangerously high (${data.pm10.toFixed(1)} µg/m³)`, level: "danger" });
+  // PM10 thresholds (µg/m³) - AQI Standard
+  if (data.pm10 > 424) {
+    alerts.push({ message: `Device ${deviceId}: PM10 level is HAZARDOUS (${data.pm10.toFixed(1)} µg/m³)`, level: "hazardous" });
+  } else if (data.pm10 > 350) {
+    alerts.push({ message: `Device ${deviceId}: PM10 level is VERY UNHEALTHY (${data.pm10.toFixed(1)} µg/m³)`, level: "very_unhealthy" });
+  } else if (data.pm10 > 250) {
+    alerts.push({ message: `Device ${deviceId}: PM10 level is UNHEALTHY (${data.pm10.toFixed(1)} µg/m³)`, level: "unhealthy" });
+  } else if (data.pm10 > 150) {
+    alerts.push({ message: `Device ${deviceId}: PM10 level is unhealthy for sensitive groups (${data.pm10.toFixed(1)} µg/m³)`, level: "sensitive" });
   } else if (data.pm10 > 50) {
-    alerts.push({ message: `Device ${deviceId}: PM10 level is elevated (${data.pm10.toFixed(1)} µg/m³)`, level: "warning" });
+    alerts.push({ message: `Device ${deviceId}: PM10 level is moderate (${data.pm10.toFixed(1)} µg/m³)`, level: "warning" });
   }
 
-  // CO thresholds (ppm)
-  if (data.co_val > 50) {
-    alerts.push({ message: `Device ${deviceId}: CO level is dangerously high (${data.co_val.toFixed(1)} ppm)`, level: "danger" });
-  } else if (data.co_val > 25) {
-    alerts.push({ message: `Device ${deviceId}: CO level is elevated (${data.co_val.toFixed(1)} ppm)`, level: "warning" });
+  // CO thresholds (voltage - MQ9 sensor typically outputs 0-5V)
+  // Higher voltage indicates higher CO concentration
+  if (data.co_val > 3.5) {
+    alerts.push({ message: `Device ${deviceId}: CO sensor reading is dangerously high (${data.co_val.toFixed(2)} V)`, level: "danger" });
+  } else if (data.co_val > 2.5) {
+    alerts.push({ message: `Device ${deviceId}: CO sensor reading is elevated (${data.co_val.toFixed(2)} V)`, level: "warning" });
   }
 
   // Temperature thresholds (°C)
@@ -117,7 +131,8 @@ export default function HomePage() {
   if (loading) return <LoadingSpinner />;
 
   return (
-    <div className="min-h-screen">
+    <ProtectedRoute>
+      <div className="min-h-screen">
       {/* Hero Section */}
       <div className="relative h-96 mb-12 rounded-2xl overflow-hidden shadow-2xl">
         <div 
@@ -209,7 +224,7 @@ export default function HomePage() {
               <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4">
                 <SensorCard title="Temperature" field="temp" unit="°C" data={deviceData} />
                 <SensorCard title="Humidity" field="hum" unit="%" data={deviceData} />
-                <SensorCard title="CO Level" field="co_val" unit="ppm" data={deviceData} />
+                <SensorCard title="CO Level" field="co_val" unit="V" data={deviceData} />
                 <SensorCard title="PM2.5" field="pm2_5" unit="µg/m³" data={deviceData} />
                 <SensorCard title="PM10" field="pm10" unit="µg/m³" data={deviceData} />
               </div>
@@ -241,6 +256,7 @@ export default function HomePage() {
           </div>
         );
       })}
-    </div>
+      </div>
+    </ProtectedRoute>
   );
 }

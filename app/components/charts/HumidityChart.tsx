@@ -1,6 +1,6 @@
 "use client";
 
-import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
+import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 import { formatToISTShort, formatToISTWithDate } from "@/lib/timeUtils";
 import { useState } from "react";
 
@@ -27,11 +27,12 @@ interface CustomTooltipProps extends TooltipProps {
 const CustomTooltip = ({ active, payload, label }: CustomTooltipProps) => {
   if (active && payload && payload.length) {
     const fullTime = payload[0].payload?.timeFull || label;
+    const value = payload[0].value;
     return (
-      <div className="bg-white p-3 border border-gray-200 rounded-lg shadow-lg">
-        <p className="text-sm font-semibold text-gray-700">{fullTime}</p>
-        <p className="text-sm text-teal-600">
-          {`Humidity: ${payload[0].value} %`}
+      <div className="bg-white p-3 border border-gray-200 rounded-lg shadow-xl">
+        <p className="text-xs font-medium text-gray-500 mb-1">{fullTime}</p>
+        <p className="text-base font-bold text-teal-600">
+          {`Humidity: ${value.toFixed(1)} %`}
         </p>
       </div>
     );
@@ -72,14 +73,25 @@ export default function HumidityChart({ data }: HumidityChartProps) {
   const dataLength = filteredData.length;
   const tickInterval = dataLength > 50 ? Math.floor(dataLength / 10) : dataLength > 20 ? Math.floor(dataLength / 8) : 0;
 
+  // Calculate Y-axis domain with padding (humidity is 0-100%)
+  const maxValue = Math.max(...chartData.map(d => d.h), 0);
+  const minValue = Math.min(...chartData.map(d => d.h), 100);
+  const yAxisDomain = [
+    Math.max(0, Math.floor(minValue * 0.95)), 
+    Math.min(100, Math.ceil(maxValue * 1.05))
+  ];
+
   return (
-    <div className="bg-white p-4 rounded-xl shadow">
-      <div className="flex items-center justify-between mb-2">
-        <h3 className="font-bold">Humidity (%)</h3>
+    <div className="bg-white p-5 rounded-xl shadow-lg border border-gray-100">
+      <div className="flex items-center justify-between mb-4">
+        <div>
+          <h3 className="text-lg font-bold text-gray-800">Humidity</h3>
+          <p className="text-xs text-gray-500">Relative Humidity (%)</p>
+        </div>
         <select
           value={dataPoints}
           onChange={(e) => setDataPoints(Number(e.target.value))}
-          className="text-sm border border-gray-300 rounded-lg px-3 py-1.5 bg-white hover:border-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+          className="text-xs border border-gray-300 rounded-lg px-3 py-1.5 bg-white hover:border-gray-400 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent transition-colors"
         >
           {DATA_POINT_OPTIONS.map((option) => (
             <option key={option.value} value={option.value}>
@@ -89,37 +101,52 @@ export default function HumidityChart({ data }: HumidityChartProps) {
         </select>
       </div>
 
-      <ResponsiveContainer width="100%" height={280}>
-        <LineChart 
+      <ResponsiveContainer width="100%" height={300}>
+        <AreaChart 
           data={chartData}
-          margin={{ top: 5, right: 10, left: 0, bottom: 80 }}
+          margin={{ top: 10, right: 15, left: 5, bottom: 80 }}
         >
+          <defs>
+            <linearGradient id="colorHumidity" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="5%" stopColor="#14b8a6" stopOpacity={0.3}/>
+              <stop offset="95%" stopColor="#14b8a6" stopOpacity={0}/>
+            </linearGradient>
+          </defs>
+          <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" opacity={0.5} />
           <XAxis 
             dataKey="time" 
-            tick={{ fontSize: 10, fill: '#6b7280' }}
+            tick={{ fontSize: 11, fill: '#6b7280' }}
             angle={-45}
             textAnchor="end"
             height={80}
             interval={dataLength <= 15 ? 0 : tickInterval === 0 ? "preserveStartEnd" : tickInterval}
             tickFormatter={(value) => {
-              // Always show date and time, but use shorter format if too many data points
               const parts = value.split(' ');
               if (dataLength > 50 && parts.length > 1) {
-                // For very dense data, show date and time but compact
-                return `${parts[0]} ${parts[1]}`; // DD/MM HH:MM:SS
+                return `${parts[0]} ${parts[1]}`;
               }
-              return value; // Show full format (DD/MM HH:MM:SS)
+              return value;
             }}
+            stroke="#9ca3af"
           />
-          <YAxis />
+          <YAxis 
+            domain={yAxisDomain}
+            tick={{ fontSize: 11, fill: '#6b7280' }}
+            stroke="#9ca3af"
+            width={50}
+            label={{ value: '%', angle: -90, position: 'insideLeft', style: { textAnchor: 'middle', fill: '#6b7280', fontSize: 11 } }}
+          />
           <Tooltip content={<CustomTooltip />} />
-          <Line 
+          <Area 
+            type="monotone" 
             dataKey="h" 
             stroke="#14b8a6" 
-            strokeWidth={2}
-            dot={{ r: 3, fill: '#14b8a6' }}
+            strokeWidth={2.5}
+            fill="url(#colorHumidity)"
+            dot={{ r: 3, fill: '#14b8a6', strokeWidth: 2, stroke: '#fff' }}
+            activeDot={{ r: 5, fill: '#14b8a6', strokeWidth: 2, stroke: '#fff' }}
           />
-        </LineChart>
+        </AreaChart>
       </ResponsiveContainer>
     </div>
   );
